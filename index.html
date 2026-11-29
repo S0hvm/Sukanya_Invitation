@@ -483,6 +483,16 @@
     const FLIP_DOWN = [
       { transform: 'rotateX(172deg) translateZ(0px)', opacity: 0, offset: 0 }, { transform: 'rotateX(130deg) translateZ(4px)', opacity: 0.95, offset: 0.26 },
       { transform: 'rotateX(42deg) translateZ(8px)', opacity: 1, offset: 0.68 }, { transform: 'rotateX(0deg) translateZ(0px)', opacity: 1, offset: 1 }];
+    /* the top page slides out to the side, drops behind the stack and the next page is revealed */
+    const MOVE = REDUCED ? 1 : 1000, MOVE_E = 'cubic-bezier(0.4, 0, 0.2, 1)';
+    const BACK_KF = [
+      { transform: 'translateX(0) rotate(0deg) scale(1)', zIndex: 30, opacity: 1, offset: 0 },
+      { transform: 'translateX(64%) rotate(4deg) scale(1)', zIndex: 30, opacity: 1, offset: 0.45 },
+      { transform: 'translateX(64%) rotate(4deg) scale(1)', zIndex: 5, opacity: 1, offset: 0.451 },
+      { transform: 'translateX(0) rotate(0deg) scale(0.97)', zIndex: 5, opacity: 0, offset: 1 }];
+    const BACK_Z = [{ zIndex: 30, offset: 0 }, { zIndex: 30, offset: 0.45 }, { zIndex: 5, offset: 0.451 }, { zIndex: 5, offset: 1 }];
+    const moveBack = (el, reverse, delay) => anim(el, BACK_KF.map((k) => Object.assign({ transformOrigin: '50% 50%' }, k)),
+      { duration: MOVE, delay: delay || 0, easing: MOVE_E, direction: reverse ? 'reverse' : 'normal' });
     const FLIP_E = 'cubic-bezier(0.45, 0.05, 0.25, 1)', ZOOM_E = 'cubic-bezier(0.65, 0, 0.35, 1)';
 
     /* envelope <-> card */
@@ -513,16 +523,18 @@
       if (forward) {
         anim(gate, [{ transform: 'scale(' + s + ')' }, { transform: 'scale(1)' }], { duration: ZOOM, easing: ZOOM_E });
         anim(doorL, [{ opacity: 1 }, { opacity: 0 }], { duration: ZOOM * 0.7 }); anim(doorR, [{ opacity: 1 }, { opacity: 0 }], { duration: ZOOM * 0.7 });
-        anim(gCentre, FLIP_UP, { duration: FLIP, delay: ZOOM + PAUSE, easing: FLIP_E });
+        moveBack(gCentre, false, ZOOM + PAUSE);
+        anim(gate, BACK_Z, { duration: MOVE, delay: ZOOM + PAUSE, easing: 'linear' });
         later(() => { letterSheet.classList.add('is-under'); requestAnimationFrame(() => letterSheet.classList.add('revealing')); }, ZOOM + PAUSE);
-        return ZOOM + PAUSE + FLIP + 60;
+        return ZOOM + PAUSE + MOVE + 60;
       }
       letterSheet.classList.add('is-under');
-      anim(gCentre, FLIP_DOWN, { duration: FLIP, easing: 'cubic-bezier(0.4, 0.1, 0.25, 1)' });
-      anim(gate, [{ transform: 'scale(1)' }, { transform: 'scale(' + s + ')' }], { duration: ZOOM, delay: FLIP + PAUSE, easing: ZOOM_E });
-      anim(doorL, [{ opacity: 0 }, { opacity: 0, offset: 0.001 }, { opacity: 1 }], { duration: ZOOM, delay: FLIP + PAUSE });
-      anim(doorR, [{ opacity: 0 }, { opacity: 0, offset: 0.001 }, { opacity: 1 }], { duration: ZOOM, delay: FLIP + PAUSE });
-      return FLIP + PAUSE + ZOOM + 60;
+      moveBack(gCentre, true);
+      anim(gate, BACK_Z, { duration: MOVE, easing: 'linear', direction: 'reverse' });
+      anim(gate, [{ transform: 'scale(1)' }, { transform: 'scale(' + s + ')' }], { duration: ZOOM, delay: MOVE + PAUSE, easing: ZOOM_E });
+      anim(doorL, [{ opacity: 0 }, { opacity: 0, offset: 0.001 }, { opacity: 1 }], { duration: ZOOM, delay: MOVE + PAUSE });
+      anim(doorR, [{ opacity: 0 }, { opacity: 0, offset: 0.001 }, { opacity: 1 }], { duration: ZOOM, delay: MOVE + PAUSE });
+      return MOVE + PAUSE + ZOOM + 60;
     }
 
     function goTo(t, forward) {
@@ -538,9 +550,9 @@
       else if (from === 3 && t === 2) ms = playInside(false);
       else {
         const a = sheetFor[from], b = sheetFor[t];
-        if (fwd) { b.classList.add('is-under'); a.classList.add('flip-up-out'); requestAnimationFrame(() => b.classList.add('revealing')); }
-        else { a.classList.add('is-under', 'revealing'); b.classList.add('flip-down-in'); }
-        ms = FLIP + 30;
+        if (fwd) { b.classList.add('is-under'); moveBack(a, false); requestAnimationFrame(() => b.classList.add('revealing')); }
+        else { a.classList.add('is-under'); moveBack(b, true); }
+        ms = MOVE + 30;
       }
       state.idx = t; syncUI();
       setTimeout(() => { state.busy = false; renderStatic(state.idx); }, ms + 30);
@@ -557,13 +569,6 @@
     cardStage.addEventListener('pointermove', (e) => {
       if (!state.drag || state.busy) return;
       state.dx = e.clientX - state.sx; state.dy = e.clientY - state.sy;
-      if (state.idx < 3 || state.idx >= PAGES.length - 1) return;
-      const sh = sheetFor[state.idx];
-      if (state.dy < -8 && Math.abs(state.dy) > Math.abs(state.dx)) {
-        const pr = Math.min(1, Math.abs(state.dy) / ((cardStage.clientHeight || 400) * 0.75));
-        sh.classList.add('is-dragging'); sh.style.transition = 'none'; sh.style.transform = 'rotateX(' + (pr * 75).toFixed(1) + 'deg)';
-        const under = sheetFor[state.idx + 1]; under.classList.add('is-under'); under.style.opacity = '1';
-      } else { sh.classList.remove('is-dragging'); sh.style.transform = ''; }
     });
     const release = () => {
       if (!state.drag) return; state.drag = false;
